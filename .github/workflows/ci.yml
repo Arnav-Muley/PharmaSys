@@ -1,0 +1,70 @@
+name: Project checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend and PostgreSQL tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-test-password
+          POSTGRES_DB: pharmacy_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:ci-test-password@localhost:5432/pharmacy_ci
+      # Test-only signing value; no repository secrets or external APIs are used.
+      JWT_SECRET: pharmasys-ci-only-signing-value-never-use-in-production
+      OPENAI_API_KEY: ""
+      OPENAI_MODEL: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install backend dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Forecast and import parser tests
+        run: |
+          python -m unittest discover -s tests -p test_forecasting.py -v
+          python -m unittest discover -s tests -p test_import_parsing.py -v
+      - name: API and import database tests
+        # Separate processes keep each suite's temporary database configuration isolated.
+        run: |
+          python tests/test_api_integration.py
+          python tests/test_imports_integration.py
+
+  frontend:
+    name: Frontend lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: pharmacy-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: pharmacy-frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build

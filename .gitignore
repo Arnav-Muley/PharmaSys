@@ -1,0 +1,31 @@
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+local-backups/
+*.log
+.pytest_cache/
+test-results/
+playwright-report/
+
+# Local drafts and generated presentation files
+.ppt-build/
+output/
+/authprev.py
+/mainprev.py
+
+# Local editor settings and operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Database exports and uploaded source records
+*.dump
+*.backup
+uploads/

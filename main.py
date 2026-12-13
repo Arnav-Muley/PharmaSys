@@ -12,6 +12,8 @@ from database import get_connection
 from auth import router as auth_router, get_current_user
 from forecasting_routes import router as forecasting_router
 from import_routes import router as import_router
+from ocr_routes import router as ocr_router
+from transaction_routes import router as transaction_router
 
 
 # =========================================================
@@ -36,6 +38,8 @@ from management_routes import router as management_router
 app.include_router(management_router)
 app.include_router(forecasting_router)
 app.include_router(import_router)
+app.include_router(ocr_router)
+app.include_router(transaction_router)
 
 
 # =========================================================
@@ -643,9 +647,12 @@ def add_purchase(
 
         try:
 
+            if purchase.purchase_date is not None:
+                # Serialize dated entries with history imports that establish opening balances.
+                cur.execute("SELECT pg_advisory_xact_lock(78204010, %s)", (pharmacy_id,))
             # Ensure supplier belongs to this pharmacy
             cur.execute("""
-                SELECT supplier_id
+                SELECT CURRENT_DATE
                 FROM suppliers
                 WHERE supplier_id = %s
                 AND pharmacy_id = %s;
@@ -663,6 +670,9 @@ def add_purchase(
                     detail="Supplier does not belong to your pharmacy"
                 )
 
+            purchase_date = purchase.purchase_date or supplier[0]
+            if purchase_date > supplier[0]:
+                raise HTTPException(422, "Purchase date cannot be in the future.")
             # Create main purchase
             cur.execute("""
                 INSERT INTO purchases
@@ -672,12 +682,13 @@ def add_purchase(
                     invoice_number,
                     purchase_date
                 )
-                VALUES (%s, %s, %s, CURRENT_DATE)
+                VALUES (%s, %s, %s, %s)
                 RETURNING purchase_id;
             """, (
                 pharmacy_id,
                 purchase.supplier_id,
-                purchase.invoice_number
+                purchase.invoice_number,
+                purchase_date
             ))
 
             purchase_id = cur.fetchone()[0]
@@ -687,10 +698,9 @@ def add_purchase(
 
                 # Ensure batch belongs to this pharmacy
                 cur.execute("""
-                    SELECT batch_id
-                    FROM batches
-                    WHERE batch_id = %s
-                    AND pharmacy_id = %s;
+                    SELECT o.opening_date
+                    FROM batches b LEFT JOIN stock_openings o USING (batch_id)
+                    WHERE b.batch_id = %s AND b.pharmacy_id = %s;
                 """, (
                     item.batch_id,
                     pharmacy_id
@@ -705,6 +715,8 @@ def add_purchase(
                         detail=f"Batch {item.batch_id} does not belong to your pharmacy"
                     )
 
+                if batch[0] and purchase_date < batch[0]:
+                    raise HTTPException(422, f"Purchase date precedes the opening balance for batch {item.batch_id}.")
                 cur.execute("""
                     INSERT INTO purchase_items
                     (
@@ -806,6 +818,17 @@ def add_sale(
 
         try:
 
+            # Lock all stock before dating the sale. A sale waiting for a return
+            # must be dated after that return, not at transaction start.
+            for batch_id in sorted({item.batch_id for item in sale.items}):
+                cur.execute('''SELECT batch_id,expiry_date<CURRENT_DATE FROM batches
+                    WHERE batch_id=%s AND pharmacy_id=%s FOR UPDATE''', (batch_id, pharmacy_id))
+                batch = cur.fetchone()
+                if batch is None:
+                    raise HTTPException(403, f"Batch {batch_id} does not belong to your pharmacy")
+                if batch[1]:
+                    raise HTTPException(409, "Expired batches cannot be sold")
+
             # Create main sale
             cur.execute("""
                 INSERT INTO sales
@@ -813,7 +836,7 @@ def add_sale(
                     pharmacy_id,
                     sale_date
                 )
-                VALUES (%s, CURRENT_TIMESTAMP)
+                VALUES (%s, clock_timestamp())
                 RETURNING sale_id;
             """, (
                 pharmacy_id,
@@ -903,7 +926,7 @@ def get_inventory(
             SELECT
                 medicine_id, medicine_name, batch_id, batch_number,
                 expiry_date, reorder_level, purchased_quantity, sold_quantity,
-                current_stock, opening_quantity
+                current_stock, opening_quantity, return_stock_change
             FROM current_inventory_view
             WHERE pharmacy_id = %s
             ORDER BY medicine_name, batch_id;
@@ -932,6 +955,7 @@ def get_inventory(
                 "purchased_quantity": purchased_quantity,
                 "sold_quantity": sold_quantity,
                 "opening_quantity": row[9],
+                "return_stock_change": row[10],
                 "current_stock": current_stock
             })
 
@@ -1040,7 +1064,7 @@ def get_sales_summary(
                 SUM(si.quantity * si.unit_price)
                     AS total_sales_amount
 
-            FROM sale_items si
+            FROM net_sale_items si
 
             JOIN batches b
             ON si.batch_id = b.batch_id

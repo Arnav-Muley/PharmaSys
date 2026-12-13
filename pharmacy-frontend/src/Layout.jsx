@@ -6,6 +6,7 @@ const groups = [
   ["WORKSPACE", [["/dashboard", "Overview", "dashboard"], ["/medicines", "Medicines", "medicine"], ["/batches", "Batches & stock", "batch"], ["/suppliers", "Suppliers", "supplier"]]],
   ["TRANSACTIONS", [["/purchases", "Purchases", "purchase"], ["/sales", "Sales", "sale"], ["/imports", "Import history", "purchase"]]],
   ["INSIGHTS", [["/forecast", "Demand forecast", "forecast"], ["/low-stock", "Low stock", "stock"], ["/expiry", "Expiry analysis", "expiry"]]],
+  ["PHARMACY", [["/settings", "Settings", "settings"]]],
 ];
 export default function Layout() {
   const navigate = useNavigate();
@@ -13,7 +14,7 @@ export default function Layout() {
   const context = useOutletContext();
   const [menuOpen, setMenuOpen] = useState(false);
   const name = localStorage.getItem("full_name") || "Pharmacy owner";
-  const current = groups.flatMap(([, links]) => links).find(([path]) => path === location.pathname)?.[1];
+  const current = groups.flatMap(([, links]) => links).find(([path]) => path === location.pathname)?.[1] || (location.pathname.startsWith("/transactions/") ? "Transaction details" : "Workspace");
   const logout = () => { clearSession(); navigate("/", { replace: true }); };
   return <div className="app-layout">
     <a className="skip-link" href="#main-content">Skip to content</a>

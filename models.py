@@ -70,6 +70,7 @@ class PurchaseItemCreate(InputModel):
 
 class PurchaseCreate(InputModel):
     supplier_id: PositiveId
+    purchase_date: date | None = None
     invoice_number: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
     items: Annotated[list[PurchaseItemCreate], Field(min_length=1, max_length=100)]
 

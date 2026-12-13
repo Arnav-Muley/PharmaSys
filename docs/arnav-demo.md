@@ -1,7 +1,7 @@
-# Arpit's Healthcare — instructor demo
+# Arnav's Healthcare — instructor demo
 
-The app displays **Arpit's Healthcare**. Its persistent PostgreSQL database is
-`arpit_healthcare_demo`. All people, suppliers, stock, prices, and transactions
+The app displays **Arnav's Healthcare**. Its persistent PostgreSQL database is
+`arnav_healthcare_demo`. All people, suppliers, stock, prices, and transactions
 in this database are synthetic demonstration data. Pune city coordinates supply
 the optional weather example. No real customer or patient records are included.
 
@@ -40,11 +40,11 @@ server is required. The role in `DATABASE_URL` must be able to connect to the
 From the repository root:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\arpit_demo.py setup
+.\.venv\Scripts\python.exe scripts\arnav_demo.py setup
 ```
 
-This creates `arpit_healthcare_demo`, applies the schema and migrations, seeds
-the synthetic history, and generates private demo credentials in `.env.arpit-demo`.
+This creates `arnav_healthcare_demo`, applies the schema and migrations, seeds
+the synthetic history, and generates private demo credentials in `.env.arnav-demo`.
 You do not need to create the ordinary `pharmacy_db` database to use this demo;
 setup uses the connection's server and role to create the separate demo database.
 It refuses to adopt an existing database with that name unless it is paired with
@@ -61,10 +61,18 @@ cd ..
 
 ## Open the demo
 
+For everyday use after setup, double-click **Start PharmaSys Demo.cmd** in the
+project folder. It opens `http://127.0.0.1:8765`, serves the built interface and API
+together, and uses this demo's existing database. Double-click **Stop PharmaSys.cmd**
+to stop it. No npm commands or separate terminals are needed. **Start PharmaSys.cmd**
+without "Demo" uses your normal `.env` database instead.
+
+The manual development workflow below is still available:
+
 From the project root, start the backend in PowerShell:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\arpit_demo.py serve
+.\.venv\Scripts\python.exe scripts\arnav_demo.py serve
 ```
 
 In a second PowerShell terminal:
@@ -74,14 +82,14 @@ cd pharmacy-frontend
 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Open [the demo](http://127.0.0.1:5173/). Sign in as `arpit@healthcare.example`.
+Open [the demo](http://127.0.0.1:5173/). Sign in as `arnav@healthcare.example`.
 Display your generated password locally with:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\arpit_demo.py login
+.\.venv\Scripts\python.exe scripts\arnav_demo.py login
 ```
 
-The private `.env.arpit-demo` stores the demo database connection, signing secret,
+The private `.env.arnav-demo` stores the demo database connection, signing secret,
 and login. It is ignored by Git. The normal root `.env` is unchanged. Start this
 demo with the command above; running `uvicorn main:app` directly selects the
 normal project database instead. Stop an existing API on port 8000 before switching.
@@ -116,6 +124,19 @@ Today's sales change stock immediately. Forecast training excludes today's
 incomplete sales, so predicted demand need not change after your demonstration sale.
 Suggested reorder quantities can still change because usable stock changed.
 
+## Scan the sample invoice
+
+Set up Tesseract on the backend computer using the [invoice scanning setup](../README.md#scan-a-purchase-invoice). Sign into the demo pharmacy, open **Purchases**, and choose **Scan invoice**. Select [sample-purchase-invoice.png](sample-purchase-invoice.png) from the `docs` folder.
+
+Compare the draft with the image. The supplier is **Demo Healthcare Distributors**, the invoice number is **DEMO-248**, and the printed date is **9 October 2026**. The prepared catalog contains both batches.
+
+| Medicine | Batch | Quantity | Unit cost | Line total |
+| --- | --- | ---: | ---: | ---: |
+| ORS Sachet 21 g | SYNTH-06 | 12 | ₹15.00 | ₹180.00 |
+| Daily Multivitamin (15 tablets) | SYNTH-08 | 4 | ₹60.00 | ₹240.00 |
+
+The draft should total **₹420.00 for 16 units**. For a repeatable preview, leave the purchase unsaved. To demonstrate the database update, record it once in the demo pharmacy and find **DEMO-248** in purchase history. The two batch balances increase by 12 and 4 units respectively.
+
 ## Useful database points to explain
 
 - Foreign keys connect users, pharmacies, medicines, batches, suppliers, purchases,
@@ -127,7 +148,7 @@ Suggested reorder quantities can still change because usable stock changed.
 - Forecasting reads the database; it never places an order or changes inventory.
 - Synthetic seasonal data demonstrates model behavior, not real-world accuracy.
 
-In pgAdmin, expand **Databases → arpit_healthcare_demo → Schemas → public** to
+In pgAdmin, expand **Databases → arnav_healthcare_demo → Schemas → public** to
 show the tables, views, constraints, and triggers.
 
 ## Setup and verification
@@ -135,7 +156,7 @@ show the tables, views, constraints, and triggers.
 After first setup, this command applies pending migrations while preserving the demo:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\arpit_demo.py setup
+.\.venv\Scripts\python.exe scripts\arnav_demo.py setup
 ```
 
 Repeating setup preserves existing demo records, credentials, and presentation
@@ -144,7 +165,7 @@ transactions. It does not reset stock or duplicate the seeded history.
 Verify integrity, historical stock balances, login, screen APIs, and forecasts:
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\arpit_demo.py verify
+.\.venv\Scripts\python.exe scripts\arnav_demo.py verify
 ```
 
 Expiry dates are relative to the first setup day and age naturally afterward.

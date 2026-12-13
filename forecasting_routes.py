@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from auth import get_current_user
 from database import get_connection
@@ -14,7 +14,7 @@ from weather import get_weather, weather_adjustment
 router = APIRouter(tags=["Forecasting"])
 
 
-def load_forecast_data(user_id: int) -> tuple[dict, list[dict], list[dict]]:
+def load_forecast_data(user_id: int, history_days=HISTORY_DAYS) -> tuple[dict, list[dict], list[dict]]:
     """Use a consistent read snapshot and scope every inventory/history join."""
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -60,10 +60,21 @@ def load_forecast_data(user_id: int) -> tuple[dict, list[dict], list[dict]]:
                     AND s.sale_date < CURRENT_DATE
                 GROUP BY m.medicine_id, s.sale_date::date
                 ORDER BY m.medicine_id, s.sale_date::date
-            """, (pharmacy_id, HISTORY_DAYS))
+            """, (pharmacy_id, history_days))
             history = [dict(zip(["medicine_id", "sale_date", "quantity"], row))
                        for row in cur.fetchall()]
     return pharmacy, medicines, history
+
+
+@router.get('/forecast/evaluation')
+def evaluate_forecast(medicine_id: int = Query(gt=0), current_user=Depends(get_current_user)):
+    from forecast_evaluation import evaluate_demand
+    pharmacy, medicines, history = load_forecast_data(current_user['user_id'], HISTORY_DAYS+28)
+    medicine = next((m for m in medicines if m['medicine_id'] == medicine_id), None)
+    if medicine is None:
+        raise HTTPException(404, 'Medicine not found')
+    result = evaluate_demand([r for r in history if r['medicine_id'] == medicine_id], pharmacy['today'])
+    return {**result, 'medicine_id': medicine_id, 'medicine_name': medicine['medicine_name']}
 
 
 def build_forecast(user_id: int, use_weather: bool = False) -> dict:

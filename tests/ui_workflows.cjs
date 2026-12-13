@@ -1,0 +1,52 @@
+// Run with scripts/test_ui_workflows.py and an installed Playwright package.
+const { chromium } = require(process.env.PHARMASYS_PLAYWRIGHT);
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+(async () => {
+  const browser = await chromium.launch({channel:'msedge', headless:true});
+  try {
+    const context = await browser.newContext({viewport:{width:1440,height:1000}, acceptDownloads:true});
+    const page = await context.newPage();
+    const errors=[]; page.on('pageerror', error => errors.push(error.message));
+    await page.goto('http://127.0.0.1:8877');
+    await page.getByLabel('Email',{exact:true}).fill(process.env.UI_EMAIL);
+    await page.getByLabel('Password',{exact:true}).fill('TestPassword123!');
+    await page.getByRole('button',{name:'Sign in',exact:true}).click();
+    await page.waitForURL('**/dashboard');
+    await page.getByRole('link',{name:'Settings',exact:true}).click();
+    await page.getByLabel('Pharmacy name',{exact:true}).fill('Workflow Test Pharmacy');
+    await page.getByRole('button',{name:'Save settings',exact:true}).click();
+    await page.getByText('Pharmacy settings saved.',{exact:true}).waitFor();
+    await page.screenshot({path:'.local-runtime/ui-settings.png',fullPage:true});
+    await page.getByRole('link',{name:'Sales',exact:true}).click();
+    await page.getByRole('link',{name:'View / adjust',exact:true}).first().click();
+    await page.getByRole('button',{name:'Correct transaction',exact:true}).click();
+    await page.getByRole('spinbutton',{name:/Correct quantity for line/}).fill('3');
+    await page.getByLabel('Reason (required)',{exact:true}).fill('Correct entry quantity');
+    await page.getByRole('button',{name:'Save correction',exact:true}).click();
+    await page.getByText('Adjustment saved. Stock and totals have been updated.',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Record return',exact:true}).click();
+    await page.getByRole('spinbutton',{name:/Return quantity for line/}).fill('1');
+    await page.getByLabel('Reason (required)',{exact:true}).fill('Customer returned unopened unit');
+    await page.getByRole('button',{name:'Record return',exact:true}).last().click();
+    await page.getByText('Corrections are locked after a return to preserve its quantities and credit amounts.',{exact:true}).waitFor();
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button',{name:'Download invoice PDF',exact:true}).click();
+    const download = await downloadPromise;
+    await download.saveAs('.local-runtime/invoice-sample.pdf');
+    assert.equal(fs.readFileSync('.local-runtime/invoice-sample.pdf').subarray(0,5).toString(),'%PDF-');
+    await page.screenshot({path:'.local-runtime/ui-transaction.png',fullPage:true});
+    await page.getByRole('link',{name:/Demand forecast/}).click();
+    await page.getByRole('combobox',{name:/Medicine to evaluate/}).selectOption({label:'ORS'});
+    await page.getByRole('button',{name:'Run evaluation',exact:true}).click();
+    await page.getByText('4 completed weeks tested',{exact:true}).waitFor({timeout:30000});
+    await page.getByRole('heading',{name:'Evaluate forecast accuracy',exact:true}).scrollIntoViewIfNeeded();
+    await page.screenshot({path:'.local-runtime/ui-evaluation.png',fullPage:true});
+    await page.setViewportSize({width:390,height:844});
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth+1);
+    assert.equal(overflow,false,'Page must not overflow horizontally on mobile');
+    await page.screenshot({path:'.local-runtime/ui-mobile.png',fullPage:true});
+    assert.deepEqual(errors,[]);
+    console.log('PASS: browser login, settings, correction, return, PDF download, forecast evaluation, mobile layout; no page errors.');
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode=1; });

@@ -4,18 +4,19 @@ PharmaSys helps pharmacy owners track stock, spot expiring medicines, and plan r
 
 Built with React, FastAPI, and PostgreSQL. Each owner manages one pharmacy; inventory, transactions, and reports are scoped to that owner.
 
-![PharmaSys dashboard with synthetic Arpit's Healthcare data](docs/arpit-healthcare-demo.jpg)
+![PharmaSys dashboard with synthetic demo data](docs/demo-dashboard.png)
 
 ## Core features
 
 - **Batch-level inventory:** medicine and supplier management, opening balances, multi-item purchases and sales, and stock/expiry checks.
+- **Invoice scanning:** upload a photo of a printed English supplier invoice, check the extracted items against the image, and record the purchase.
 - **History migration:** Excel, CSV, and searchable-table PDF uploads with column mapping, row validation, duplicate checks, and confirmation before records are saved. Scanned PDFs require conversion to a supported format first.
 - **Seven-day demand planning:** Random Forest forecasts when sufficient history exists, recent-average fallbacks, and reorder quantities based on usable stock.
 - **Operational reports:** low-stock medicines, expiry analysis, sales totals, and searchable transaction history.
 - **Optional forecast context:** weather adjustments and AI explanations, with local fallbacks when external services are unavailable.
 
-For the prepared **Arpit's Healthcare** course presentation, use the
-[persistent demo login, startup commands, and walkthrough](docs/arpit-demo.md).
+For the prepared **Arnav's Healthcare** course presentation, use the
+[persistent demo login, startup commands, and walkthrough](docs/arnav-demo.md).
 The demo has its own database and does not replace the normal project configuration.
 
 ## Architecture
@@ -39,6 +40,27 @@ flowchart LR
 PostgreSQL constraints, transactions, and row locks protect inventory consistency. Imports are reviewed before an atomic commit; forecasts read stock and history without placing orders. See the [forecasting guide](docs/forecasting.md) and [import guide](docs/importing-history.md) for behavior and limits.
 
 ## Run locally on Windows
+
+### Double-click startup after initial setup
+
+- **LaunchPharmaSys.cmd** opens the prepared Arnav's Healthcare app when its demo configuration exists, otherwise the normal app. Keep its window open and **press Enter to stop**. Run `LaunchPharmaSys.cmd normal` to explicitly use the normal database.
+- **Start PharmaSys.cmd** opens your normal pharmacy database from `.env`.
+- **Start PharmaSys Demo.cmd** opens the prepared Arnav's Healthcare database from `.env.arnav-demo`.
+- **Stop PharmaSys.cmd** stops the local app, preserving PostgreSQL and saved records.
+
+The launcher opens **http://127.0.0.1:8765** and runs one background Python
+server for the built frontend and the API. You do not need separate terminals or
+daily npm commands. PostgreSQL must be running. The first launch builds the
+frontend automatically; subsequent launches reuse it until frontend source changes.
+Restart the app after code changes. Closing the browser does not stop the server.
+Double-click Start again to reopen it. Stop before switching normal/demo mode.
+The launcher does not create, migrate, seed or reset a database.
+
+Right-click either Start file and use **Show more options → Send to → Desktop
+(create shortcut)** if you want a desktop icon. Startup logs are in `.local-runtime`.
+This serves only your own computer; it does not publish a judge-accessible online demo.
+
+### One-time installation
 
 You need Python 3.11 or newer, Node.js 22.12 or newer, npm, and a running PostgreSQL 18 server. The checked-in schema targets PostgreSQL 18. The commands below use PowerShell. Clone the repository, or start in its root if you already have it:
 
@@ -155,12 +177,45 @@ The interface includes responsive navigation, searchable management tables, medi
 | Medicines | Medicine catalog, reorder levels, search, and create/edit/delete controls. |
 | Batches & stock | Batch expiry and price details with current stock. |
 | Suppliers | Supplier contact details and management controls. |
-| Purchases | Multi-item supplier invoices, purchase totals, and searchable history. |
-| Sales | Multi-item sales with availability checks, price autofill, and searchable history. |
-| Demand forecast | Seven-day demand estimates, daily charts, reorder suggestions, optional weather adjustments, and explanations. |
+| Purchases | Scan a supplier invoice or enter items manually, search invoice history, review item details, record corrections and returns, and download PDFs. |
+| Sales | Multi-item sales, availability checks, audited corrections, partial customer returns, and PDF invoices. |
+| Demand forecast | Seven-day estimates, reorder suggestions, optional weather and AI explanations, plus chronological evaluation against a recent-average baseline. |
 | Low stock | Medicine-level stock shortages, including medicines without batches. |
 | Expiry analysis | Batch expiry visibility and filtering for stock needing attention. |
 | Import history | Excel/CSV/PDF upload, worksheet and column matching, complete row preview, duplicate checks, and confirmed historical imports. |
+| Settings | Edit pharmacy name, address, city, state and paired weather coordinates. |
+
+### Scan a purchase invoice
+
+Invoice scanning runs on the computer hosting FastAPI. Install Tesseract OCR with English language data on that computer. On Windows, choose a [Windows installer listed by the Tesseract project](https://tesseract-ocr.github.io/tessdoc/Downloads.html#binaries-for-windows). PharmaSys checks the standard `Program Files\Tesseract-OCR` folder and the system PATH. For another location, set `TESSERACT_CMD` to the full path to `tesseract.exe` in the backend environment. Check that the language list includes `eng` with your installed executable:
+
+```powershell
+& "C:\Program Files\Tesseract-OCR\tesseract.exe" --list-langs
+```
+
+Restart PharmaSys. In **Purchases**, choose **Scan invoice** and select a JPG or PNG image. Start with a straight, well-lit image of one page. The [classroom sample invoice](docs/sample-purchase-invoice.png) shows the supported layout, with supplier, invoice number and date above a table of medicine names, batch numbers, quantities and unit costs.
+
+Compare each suggested item with the image, correct any numbers, and select the matching supplier and batches from your pharmacy. If the scan misses a row, add it manually before saving. Recording the reviewed purchase adds the units to inventory. See the [instructor walkthrough](docs/arnav-demo.md#scan-the-sample-invoice) for expected values.
+
+### Returns, corrections and invoices
+
+Open **Sales / Purchases → View / adjust**. Corrections fix quantities/prices and purchase invoice numbers while preserving before/after snapshots and the reason. Set a quantity to zero to void a line; dates and batches remain linked to the original entry. Historical stock must remain nonnegative. Record a new transaction for a different batch or supplier.
+
+Returns are dated when recorded, limited to the remaining original quantity, and reduce net transaction/report totals. Supplier returns remove stock. Customer returns default to **not restocked**; explicitly select restock only for verified saleable goods. Expired goods cannot be restocked. Corrections are locked after any return to protect its recorded credit amounts. Stale edits are rejected; reopen the transaction to refresh it.
+
+**Download invoice PDF** includes line items, return credits, net totals and adjustment history. This is a record of the application's prices; tax calculations and customer billing information are not captured. The PDF includes Latin and Devanagari font support.
+
+### Forecast evaluation
+
+In **Demand forecast → Evaluate forecast accuracy**, select a medicine and run evaluation. Up to four completed, non-overlapping seven-day windows are tested. Each fit sees only preceding data, with at least 28 training days. The comparison baseline uses the previous 14-day average. MAE/RMSE measure units per week; WAPE is unavailable when observed units total zero. Weather heuristics are excluded because historical weather forecasts are not retained.
+
+The reproducible synthetic demo results and interpretation are in [docs/forecast-evaluation.md](docs/forecast-evaluation.md). Rerun without modifying data:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\evaluate_forecasts.py --demo --output .local-runtime\forecast-evaluation.json
+```
+
+For an existing installation, install the updated requirements and run `scripts/setup_database.py` once. The additive migration preserves existing IDs and records. The local normal and dedicated demo databases were backed up and migrated during this update.
 
 ## Optional synthetic demo
 
@@ -188,6 +243,8 @@ Offline forecasting, weather, explanation, and import parser regression tests:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_forecasting.py" -v
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_forecast_evaluation.py" -v
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_invoices.py" -v
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_import_parsing.py" -v
 ```
 
@@ -198,6 +255,7 @@ PostgreSQL integration tests:
 ```powershell
 .\.venv\Scripts\python.exe tests\test_api_integration.py
 .\.venv\Scripts\python.exe tests\test_imports_integration.py
+.\.venv\Scripts\python.exe tests\test_transaction_workflows.py
 ```
 
 Run these integration scripts separately as shown. They require a running PostgreSQL 18 server and a role that can connect to the `postgres` maintenance database and has `CREATEDB` permission. Each suite uses the connection settings in `DATABASE_URL` to create a uniquely named `pharmacy_api_test_*` or `pharmacy_import_test_*` database, installs the schema there, and drops that generated database during cleanup. Test transactions do not run against `pharmacy_db`. Checks cover authentication, owner isolation, CRUD, transaction rollback, stock/expiry enforcement, concurrent sales, import chronology, duplicate handling, and stock changes between review and confirmation.
@@ -212,15 +270,16 @@ npm run build
 
 The production frontend is written to `pharmacy-frontend/dist`. It still requires the backend; building the frontend does not deploy either service.
 
+Optional browser regression: `scripts/test_ui_workflows.py --playwright <absolute-path-to-installed-playwright>` uses headless Microsoft Edge, an unused local port 8877 and a disposable test database. Build with `VITE_API_URL=/api` first. It covers login, settings, corrections, returns, invoice download, evaluation and mobile overflow; it removes its database afterward.
+
 ## Current limits and next work
 
-- Forecasts use completed recorded sales days as a proxy for demand. Random Forest is used when sufficient history is available; limited history uses a recent average. With no sales history, the reorder level still provides a minimum stock target. No held-out accuracy score has been established.
+- Forecasts use corrected recorded sales as a demand proxy; returns are not deducted from demand history. Random Forest is used with sufficient history, otherwise a recent average. Rolling backtests now quantify accuracy against a baseline. Synthetic-demo results do not establish real-world accuracy, and missing sales dates are treated as zero.
 - Reorder suggestions use `max(0, max(weather_adjusted_demand, reorder_level) - usable_stock)`. They do not place supplier orders or record purchases automatically.
 - Usable stock excludes batches already expired. Supplier lead times, stockout-censored demand, and stock expiring during the forecast period are not modeled yet.
-- Weather adjustments use category-based project heuristics and the pharmacy's stored coordinates. Missing coordinates or an unavailable weather service produce a fallback status. Coordinates can be supplied during setup; there is currently no pharmacy-settings screen or API for editing them afterward.
+- Weather adjustments use category-based project heuristics and the pharmacy's stored coordinates. Missing coordinates or an unavailable service produce a fallback status. Coordinates can be edited in Settings. The weather multipliers have not been validated by the sales-only backtest.
 - AI explanations are optional and use the application's calculated quantities. When configuration is absent or the service fails, local explanations remain available. AI does not calculate stock or reorder quantities.
-- Transaction history currently provides purchase invoice/supplier/date and sale ID/date. Historical line-item detail views, transaction correction/return workflows, and downloadable invoices are future work.
-- Further work includes forecasting evaluation against a baseline, supplier lead-time planning, pharmacy settings, expanded browser workflow coverage, and production deployment configuration.
+- Further work includes supplier lead-time planning, demand estimation during stockouts, and production deployment configuration.
 
 ## Project layout
 

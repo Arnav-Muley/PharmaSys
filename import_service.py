@@ -350,13 +350,8 @@ def _check_ledger(conn, pharmacy_id, rows, batch_meta, opening_map, fail):
     keys_by_id = {metadata["batch_id"]: key for key, metadata in batch_meta.items() if key in affected and metadata["batch_id"] is not None}
     events = defaultdict(list)
     if keys_by_id:
-        movements = _fetch(conn, """SELECT i.batch_id,p.purchase_date::timestamp AS moment,
-            i.quantity AS delta,1 AS ordering FROM purchase_items i JOIN purchases p USING(purchase_id)
-            WHERE p.pharmacy_id=%s AND i.batch_id=ANY(%s)
-            UNION ALL SELECT i.batch_id,s.sale_date,-i.quantity,2 FROM sale_items i JOIN sales s USING(sale_id)
-            WHERE s.pharmacy_id=%s AND i.batch_id=ANY(%s)
-            UNION ALL SELECT batch_id,opening_date::timestamp,quantity,0 FROM stock_openings
-            WHERE pharmacy_id=%s AND batch_id=ANY(%s)""", (pharmacy_id, list(keys_by_id)) * 3)
+        movements = _fetch(conn, """SELECT batch_id,moment,delta,ordering FROM stock_movements
+            WHERE pharmacy_id=%s AND batch_id=ANY(%s)""", (pharmacy_id, list(keys_by_id)))
         for movement in movements:
             key = keys_by_id[movement["batch_id"]]
             events[key].append((movement["moment"], movement["ordering"], movement["delta"], None))
@@ -447,10 +442,14 @@ def commit_import(conn, pharmacy_id, user_id, upload_id, review_id):
     # incoming receipts first because the stock trigger also sees pre-existing
     # later sales; otherwise a valid historical backfill could fail temporarily
     # before its replenishing receipt is inserted. Dates remain unchanged.
+    existing_headers = dict(plan["headers"])
+    extended_headers = set()
     for row in sorted(rows, key=lambda row: (row["kind"] == "sale", _when(row["date"], "Date"), order[row["kind"]], row["row_number"])):
         batch_id = plan["batches"][row["_batch_key"]]["batch_id"]
         purchase_id = sale_id = None
         header_key = row["kind"], row["_reference_key"]
+        if header_key in existing_headers:
+            extended_headers.add(header_key)
         if row["kind"] == "opening":
             conn.execute("""INSERT INTO stock_openings(pharmacy_id,batch_id,opening_date,quantity,unit_cost,import_id)
                 VALUES (%s,%s,%s,%s,%s,%s)""", (pharmacy_id, batch_id, row["date"], row["quantity"], Decimal(row["unit_cost"] or "0"), upload_id))
@@ -469,6 +468,10 @@ def commit_import(conn, pharmacy_id, user_id, upload_id, review_id):
                 (sale_id, batch_id, row["quantity"], Decimal(row["unit_price"])))
         conn.execute("""INSERT INTO import_records(pharmacy_id,kind,reference,batch_id,row_hash,import_id,purchase_id,sale_id)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""", (pharmacy_id, row["kind"], row["_reference_key"], batch_id, row["_row_hash"], upload_id, purchase_id, sale_id))
+    for kind, reference in extended_headers:
+        if kind in ('sale', 'purchase'):
+            conn.execute(f'UPDATE {kind}s SET revision=revision+1 WHERE {kind}_id=%s',
+                         (existing_headers[(kind, reference)],))
     summary = result["summary"]
     committed = {"import_id": str(upload_id), "imported_rows": summary["new_rows"], "skipped_rows": summary["duplicate_rows"],
                  "medicines_created": summary["new_medicines"], "batches_created": summary["new_batches"], "suppliers_created": summary["new_suppliers"],

@@ -1,4 +1,4 @@
-"""Opt-in instructor showcase for Arpit's Healthcare; every record is synthetic.
+"""Opt-in instructor showcase for Arnav's Healthcare; every record is synthetic.
 
 Creates a separate seeded owner, never adopts a real account, and never resets
 passwords or later demo activity. The 400-day baseline and showcase extension
@@ -21,9 +21,9 @@ from database import get_connection
 from scripts.seed_demo import MEDICINES as BASE_MEDICINES, seed_demo
 
 
-PHARMACY_NAME = "Arpit's Healthcare"
-OWNER_NAME = "Arpit (Demo Owner)"
-SHOWCASE_KEY = "arpit_healthcare"
+PHARMACY_NAME = "Arnav's Healthcare"
+OWNER_NAME = "Arnav Muley"
+SHOWCASE_KEY = "arnav_healthcare"
 SEED_VERSION = 1
 
 # (name, generic/product, category, synthetic INR price, reorder level)
@@ -86,7 +86,7 @@ def _summary(conn, pharmacy_id):
     return result
 
 
-def seed_arpit_demo(email, password):
+def seed_arnav_demo(email, password):
     """Create this named demo once and return a non-secret inventory summary."""
     email = email.strip().lower()
     if not email or "@" not in email or len(email) > 150:
@@ -102,7 +102,7 @@ def seed_arpit_demo(email, password):
             FROM users u JOIN pharmacies p USING(user_id)
             JOIN demo_seed_runs d USING(user_id)
             WHERE lower(u.email)=%s FOR UPDATE OF u, p, d""", (email,)).fetchone()
-        if not owner or owner[1] != OWNER_NAME or owner[3] != PHARMACY_NAME or owner[4:] != (400, 1):
+        if not owner or owner[1] not in (OWNER_NAME, "Arnav (Demo Owner)") or owner[3] != PHARMACY_NAME or owner[4:] != (400, 1):
             raise ValueError("The email is not this script's named 400-day demo owner. No showcase records were changed.")
         user_id, _, pharmacy_id, _, _, _ = owner
         conn.execute("""CREATE TABLE IF NOT EXISTS demo_showcase_runs (
@@ -120,7 +120,7 @@ def seed_arpit_demo(email, password):
                 raise ValueError("A different showcase version exists; no records were changed.")
             result = {"email": email, "pharmacy_id": pharmacy_id, "seeded_on": str(marker[1]),
                       "created_extension": False, **_summary(conn, pharmacy_id)}
-            print("Arpit's Healthcare showcase already exists. Demo activity and credentials were preserved.")
+            print("Arnav's Healthcare showcase already exists. Demo activity and credentials were preserved.")
             return result
 
         # Only append to the pristine baseline created for this named owner.
@@ -146,7 +146,7 @@ def seed_arpit_demo(email, password):
             medicine_ids.append(conn.execute("""INSERT INTO medicines
                 (pharmacy_id, medicine_name, generic_name, category, manufacturer, mrp, reorder_level)
                 VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING medicine_id""",
-                (pharmacy_id, name, generic, category, "Arpit Showcase Pharma (Synthetic)", Decimal(price), reorder)).fetchone()[0])
+                (pharmacy_id, name, generic, category, "Arnav Showcase Pharma (Synthetic)", Decimal(price), reorder)).fetchone()[0])
 
         batch_ids = {}
         receipts = defaultdict(list)
@@ -199,16 +199,16 @@ def seed_arpit_demo(email, password):
             VALUES (%s,%s,%s,%s)""", (user_id, SHOWCASE_KEY, SEED_VERSION, today))
         result = {"email": email, "pharmacy_id": pharmacy_id, "seeded_on": today.isoformat(),
                   "created_extension": True, **counts}
-    print("Created Arpit's Healthcare instructor showcase. All added records are synthetic.")
+    print("Created Arnav's Healthcare instructor showcase. All added records are synthetic.")
     return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--email", default="arpit.demo@pharmacy.example")
+    parser.add_argument("--email", default="arnav.demo@pharmacy.example")
     args = parser.parse_args()
     try:
-        print(json.dumps(seed_arpit_demo(args.email, os.getenv("DEMO_PASSWORD", "")), indent=2))
+        print(json.dumps(seed_arnav_demo(args.email, os.getenv("DEMO_PASSWORD", "")), indent=2))
     except ValueError as exc:
         parser.exit(1, f"{exc}\n")
     except Exception as exc:

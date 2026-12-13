@@ -12,6 +12,7 @@ local-backups/
 .pytest_cache/
 test-results/
 playwright-report/
+.local-runtime/
 
 # Local drafts and generated presentation files
 .ppt-build/

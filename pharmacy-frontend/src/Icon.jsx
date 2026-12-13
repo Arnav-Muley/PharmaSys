@@ -1,4 +1,5 @@
 const paths = {
+  settings: <><path d="M4 7h16M4 17h16" /><circle cx="9" cy="7" r="3" /><circle cx="15" cy="17" r="3" /></>,
   dashboard: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
   medicine: <path d="m9 15 6-6M5 19a5 5 0 0 1 0-7l7-7a5 5 0 0 1 7 7l-7 7a5 5 0 0 1-7 0Z" />,
   supplier: <><path d="M3 7h12v12H3zM15 11h4l3 4v4h-7M3 4h8" /><circle cx="7" cy="19" r="2" /><circle cx="18" cy="19" r="2" /></>,

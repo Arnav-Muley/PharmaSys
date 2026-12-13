@@ -125,6 +125,25 @@ class PharmacyApiTests(unittest.TestCase):
         login = self.request('POST', '/login', data={'email': email, 'password': 'TestPassword123!'})
         self.request('GET', '/pharmacy', {'Authorization': 'Bearer ' + login['access_token']})
 
+    def test_reviewed_purchase_date_and_scan_validation(self):
+        headers, _, _ = self.owner()
+        _, supplier, batch, *_ = self.stock_fixture(headers, stock=0)
+        scan = {'file': ('invoice.png', b'not an image', 'image/png')}
+        self.assertEqual(self.client.post('/ocr/purchase-preview', files=scan).status_code, 401)
+        self.assertEqual(self.client.post('/ocr/purchase-preview', headers=headers, files=scan).status_code, 415)
+        self.assertEqual(self.request('GET', '/purchases', headers), [])
+        from database import get_connection
+        with get_connection() as conn:
+            today = conn.execute('SELECT CURRENT_DATE').fetchone()[0]
+        draft = {'supplier_id': supplier, 'invoice_number': 'REVIEW-001',
+                 'items': [{'batch_id': batch, 'quantity': 3, 'unit_cost': 12}]}
+        self.request('POST', '/purchases', headers,
+                     {**draft, 'purchase_date': (today + timedelta(days=1)).isoformat()}, status=422)
+        yesterday = (today - timedelta(days=1)).isoformat()
+        self.request('POST', '/purchases', headers, {**draft, 'purchase_date': yesterday})
+        self.assertEqual(self.request('GET', '/purchases', headers)[0]['purchase_date'], yesterday)
+        self.assertEqual(self.request('GET', '/inventory', headers)[0]['current_stock'], 3)
+
     def test_two_owner_isolation(self):
         owner_a, _, _ = self.owner()
         owner_b, _, _ = self.owner()

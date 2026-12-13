@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "./api";
 import useApi from "./useApi";
 import RequestState from "./RequestState";
+import ForecastEvaluation from "./ForecastEvaluation";
 
 const methods = {
   random_forest: { label: "Random Forest", tone: "success", note: "Uses historical sales patterns to estimate daily demand." },
@@ -136,5 +137,6 @@ export default function Forecast() {
   return <div>
     <header className="page-header"><div><p className="eyebrow">Plan ahead</p><h1>Demand & restocking</h1><p>Turn your sales history into a clear plan for the week ahead.</p></div><label className="toggle-label"><input type="checkbox" checked={useWeather} onChange={(event) => setUseWeather(event.target.checked)} /> Include weather adjustments</label></header>
     <ForecastResults key={String(useWeather)} useWeather={useWeather} />
+    <ForecastEvaluation />
   </div>;
 }

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "./api";
 import useApi from "./useApi";
 import RequestState from "./RequestState";
+import PurchaseInvoiceScan from "./PurchaseInvoiceScan";
 
 const currency = (value) => new Intl.NumberFormat("en-IN", {
   style: "currency", currency: "INR", maximumFractionDigits: 2,
@@ -38,6 +39,8 @@ export default function TransactionPage({ type, suppliers }) {
   const [lines, setLines] = useState([emptyLine(1)]);
   const [supplierId, setSupplierId] = useState("");
   const [invoice, setInvoice] = useState("");
+  const [scanOpen, setScanOpen] = useState(false);
+  const [purchaseDate, setPurchaseDate] = useState(null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [saving, setSaving] = useState(false);
@@ -93,6 +96,17 @@ export default function TransactionPage({ type, suppliers }) {
     setLines((current) => [...current, line]);
   }
 
+  function applyScan(draft) {
+    setSupplierId(draft.supplierId);
+    setInvoice(draft.invoice);
+    setPurchaseDate(draft.purchaseDate);
+    setLines(draft.lines.length ? draft.lines.map(({ batch_id, quantity, price }) => ({
+      id: nextLineId.current++, batch_id, quantity, price,
+    })) : [emptyLine(nextLineId.current++)]);
+    setSaveError(null);
+    setSuccess("");
+  }
+
   async function recordTransaction(event) {
     event.preventDefault();
     if (submitting.current) return;
@@ -126,6 +140,7 @@ export default function TransactionPage({ type, suppliers }) {
         method: "POST",
         body: {
           ...(isPurchase ? { supplier_id: Number(supplierId), invoice_number: invoice.trim() } : {}),
+          ...(isPurchase && purchaseDate !== null ? { purchase_date: purchaseDate } : {}),
           items: lines.map((line) => ({
             batch_id: Number(line.batch_id), quantity: Number(line.quantity),
             [isPurchase ? "unit_cost" : "unit_price"]: Number(line.price),
@@ -135,6 +150,7 @@ export default function TransactionPage({ type, suppliers }) {
       setSuccess(`${isPurchase ? "Purchase" : "Sale"} #${isPurchase ? result.purchase_id : result.sale_id} recorded. ${unitCount.toLocaleString("en-IN")} units ${isPurchase ? "added to" : "deducted from"} inventory · ${currency(total)}.`);
       setLines([emptyLine(nextLineId.current++)]);
       setInvoice("");
+      setPurchaseDate(null);
       setPage(1);
       history.reload();
       reloadData();
@@ -168,8 +184,14 @@ export default function TransactionPage({ type, suppliers }) {
       <section className="section">
         <div className="section-header">
           <div><h2>New {type}</h2><p className="muted">{isPurchase ? "Add all items from one supplier invoice." : "Batches are listed in expiry order to help you sell older stock first."}</p></div>
-          <span className="badge neutral">{lines.length} {lines.length === 1 ? "item" : "items"}</span>
+          <div className="button-row">
+            {isPurchase && <button type="button" className="secondary-button" disabled={loading || !!loadError || prerequisitesMissing || saving} onClick={() => setScanOpen(true)}>Scan invoice</button>}
+            <span className="badge neutral">{lines.length} {lines.length === 1 ? "item" : "items"}</span>
+          </div>
         </div>
+        {isPurchase && scanOpen && <PurchaseInvoiceScan suppliers={suppliers.data} batches={orderedBatches}
+          hasDraft={!!(supplierId || invoice || purchaseDate !== null || lines.length > 1 || lines.some((line) => line.price || line.batch_id || line.quantity))}
+          onApply={applyScan} onDismiss={() => setScanOpen(false)} />}
         <RequestState loading={loading} error={loadError} onRetry={reloadData} />
         {!loading && !loadError && prerequisitesMissing && (
           <div className="empty-state">
@@ -189,6 +211,7 @@ export default function TransactionPage({ type, suppliers }) {
                 <div className="form-grid" style={{ marginBottom: 24 }}>
                   <label className="field"><span>Supplier</span><select required value={supplierId} onChange={(event) => setSupplierId(event.target.value)}><option value="">Select a supplier</option>{suppliers.data.map((supplier) => <option key={supplier.supplier_id} value={supplier.supplier_id}>{supplier.supplier_name}</option>)}</select></label>
                   <label className="field"><span>Invoice number</span><input required maxLength={100} value={invoice} onChange={(event) => setInvoice(event.target.value)} placeholder="e.g. INV-2026-001" /></label>
+                  {purchaseDate !== null && <label className="field"><span>Invoice date</span><input type="date" required max={today} value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} /></label>}
                 </div>
               )}
               {lines.map((line, index) => {
@@ -236,7 +259,7 @@ export default function TransactionPage({ type, suppliers }) {
         <RequestState loading={history.loading} error={history.error} onRetry={history.reload} />
         {!history.loading && !history.error && (filteredHistory.length ? (
           <>
-            <div className="table-wrap"><table className="data-table"><thead><tr><th>{isPurchase ? "Purchase" : "Sale"}</th>{isPurchase && <th>Invoice</th>}{isPurchase && <th>Supplier</th>}<th>Date</th><th>Status</th></tr></thead><tbody>{visibleHistory.map((entry) => <tr key={entry.purchase_id || entry.sale_id}><td><strong>#{entry.purchase_id || entry.sale_id}</strong></td>{isPurchase && <td>{entry.invoice_number}</td>}{isPurchase && <td>{entry.supplier_name}</td>}<td>{displayDate(entry.purchase_date || entry.sale_date, !isPurchase)}</td><td><span className="badge success">Recorded</span></td></tr>)}</tbody></table></div>
+            <div className="table-wrap"><table className="data-table"><thead><tr><th>{isPurchase ? "Purchase" : "Sale"}</th>{isPurchase && <th>Invoice</th>}{isPurchase && <th>Supplier</th>}<th>Date</th><th>Details</th></tr></thead><tbody>{visibleHistory.map((entry) => <tr key={entry.purchase_id || entry.sale_id}><td><strong>#{entry.purchase_id || entry.sale_id}</strong></td>{isPurchase && <td>{entry.invoice_number}</td>}{isPurchase && <td>{entry.supplier_name}</td>}<td>{displayDate(entry.purchase_date || entry.sale_date, !isPurchase)}</td><td><Link className="secondary-button" to={`/transactions/${isPurchase ? "purchases" : "sales"}/${entry.purchase_id || entry.sale_id}`}>View / adjust</Link></td></tr>)}</tbody></table></div>
             {pageCount > 1 && <div className="form-actions" style={{ justifyContent: "space-between" }}><span className="muted">Page {currentPage} of {pageCount}</span><div className="button-row"><button type="button" className="secondary-button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</button><button type="button" className="secondary-button" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</button></div></div>}
           </>
         ) : (

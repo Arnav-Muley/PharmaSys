@@ -2,7 +2,7 @@
 
 React and Vite interface for pharmacy inventory, purchases, sales, expiry reports, demand forecasts, and reviewed Excel/CSV/PDF history imports.
 
-Follow the [project setup guide](../README.md) first to configure PostgreSQL and start the FastAPI backend. The [Arpit's Healthcare demo guide](../docs/arpit-demo.md) provides a synthetic dataset and presentation walkthrough.
+Follow the [project setup guide](../README.md) first to configure PostgreSQL and start the FastAPI backend. The [Arnav's Healthcare demo guide](../docs/arnav-demo.md) provides a synthetic dataset and presentation walkthrough.
 
 ## Development
 

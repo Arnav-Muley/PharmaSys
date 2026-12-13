@@ -1,4 +1,4 @@
-"""Provision, verify, or run the persistent Arpit's Healthcare course demo."""
+"""Provision, verify, or run the persistent Arnav's Healthcare course demo."""
 import argparse
 import json
 import os
@@ -13,20 +13,20 @@ from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-ENV_PATH = ROOT / '.env.arpit-demo'
-DB_NAME = 'arpit_healthcare_demo'
-DB_MARKER = 'DBMS_CP: persistent synthetic Arpit Healthcare course demo v1'
+ENV_PATH = ROOT / '.env.arnav-demo'
+DB_NAME = 'arnav_healthcare_demo'
+DB_MARKER = 'DBMS_CP: persistent synthetic Arnav Healthcare course demo v1'
 
 
 def load_demo():
     if not ENV_PATH.exists():
-        raise RuntimeError('Run scripts/arpit_demo.py setup first.')
+        raise RuntimeError('Run scripts/arnav_demo.py setup first.')
     values = dict(dotenv_values(ENV_PATH))
     required = ('DATABASE_URL', 'JWT_SECRET', 'DEMO_EMAIL', 'DEMO_PASSWORD')
     if any(not values.get(key) for key in required):
-        raise RuntimeError('The private .env.arpit-demo configuration is incomplete.')
+        raise RuntimeError('The private .env.arnav-demo configuration is incomplete.')
     if conninfo_to_dict(values['DATABASE_URL']).get('dbname') != DB_NAME:
-        raise RuntimeError('Demo configuration must target arpit_healthcare_demo.')
+        raise RuntimeError('Demo configuration must target arnav_healthcare_demo.')
     for key, value in values.items():
         if value is not None:
             os.environ[key] = value
@@ -59,8 +59,8 @@ def provision():
                 'DATABASE_URL': demo_url,
                 'JWT_SECRET': secrets.token_urlsafe(48),
                 'CORS_ORIGINS': 'http://localhost:5173,http://127.0.0.1:5173',
-                'DEMO_EMAIL': 'arpit@healthcare.example',
-                'DEMO_PASSWORD': 'ArpitDemo-' + secrets.token_urlsafe(9),
+                'DEMO_EMAIL': 'arnav@healthcare.example',
+                'DEMO_PASSWORD': 'ArnavDemo-' + secrets.token_urlsafe(9),
                 # The instructor demo works without a paid AI account.
                 'OPENAI_API_KEY': '', 'OPENAI_MODEL': '',
             }
@@ -70,12 +70,12 @@ def provision():
                     file.write(f'{key}={json.dumps(value)}\n')
     values = load_demo()
     from scripts.setup_database import setup
-    from scripts.seed_arpit_demo import seed_arpit_demo
+    from scripts.seed_arnav_demo import seed_arnav_demo
     setup()
-    seed_arpit_demo(values['DEMO_EMAIL'], values['DEMO_PASSWORD'])
+    seed_arnav_demo(values['DEMO_EMAIL'], values['DEMO_PASSWORD'])
     verify(values)
-    print('Ready. Run: .\\.venv\\Scripts\\python.exe scripts\\arpit_demo.py serve')
-    print('Login details: .\\.venv\\Scripts\\python.exe scripts\\arpit_demo.py login')
+    print('Ready. Run: .\\.venv\\Scripts\\python.exe scripts\\arnav_demo.py serve')
+    print('Login details: .\\.venv\\Scripts\\python.exe scripts\\arnav_demo.py login')
 
 
 def verify(values):
@@ -88,19 +88,9 @@ def verify(values):
         name = conn.execute('SELECT current_database()').fetchone()[0]
         if name != DB_NAME:
             raise RuntimeError('Refusing to verify an unexpected database.')
-        negative_history = conn.execute('''WITH movements AS (
-            SELECT batch_id, opening_date::timestamp AS occurred_at,
-                   -1 AS kind, opening_id AS event_id, quantity AS delta FROM stock_openings
-            UNION ALL
-            SELECT i.batch_id, p.purchase_date::timestamp AS occurred_at,
-                   0 AS kind, i.purchase_item_id AS event_id, i.quantity AS delta
-            FROM purchase_items i JOIN purchases p USING (purchase_id)
-            UNION ALL
-            SELECT i.batch_id, s.sale_date, 1, i.sale_item_id, -i.quantity
-            FROM sale_items i JOIN sales s USING (sale_id)
-        ), balances AS (
-            SELECT SUM(delta) OVER (PARTITION BY batch_id ORDER BY occurred_at, kind, event_id
-                                   ROWS UNBOUNDED PRECEDING) AS balance FROM movements
+        negative_history = conn.execute('''WITH balances AS (
+            SELECT SUM(delta) OVER (PARTITION BY batch_id ORDER BY moment,ordering
+                RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS balance FROM stock_movements
         ) SELECT count(*) FROM balances WHERE balance < 0''').fetchone()[0]
         if negative_history:
             raise RuntimeError('A historical sale precedes sufficient stock receipts.')
@@ -116,8 +106,6 @@ def verify(values):
             if response.status_code != 200:
                 raise RuntimeError(f'Demo endpoint failed: {path} ({response.status_code})')
             results[path] = response.json()
-        if results['/pharmacy']['pharmacy_name'] != "Arpit's Healthcare":
-            raise RuntimeError('Unexpected demo pharmacy name.')
         inventory = results['/inventory']
         if any(item['current_stock'] < 0 for item in inventory):
             raise RuntimeError('Demo inventory contains negative stock.')
@@ -129,7 +117,7 @@ def verify(values):
         counts['low_stock_medicines'] = len(results['/low-stock'])
         counts['expired_batches'] = sum(item['expiry_status'] == 'Expired' for item in results['/expiry'])
         counts['forecast_methods'] = sorted({item['method'] for item in results['/forecast']['medicines']})
-        print(json.dumps({'database': name, 'pharmacy': "Arpit's Healthcare", **counts}, indent=2))
+        print(json.dumps({'database': name, 'pharmacy': results['/pharmacy']['pharmacy_name'], **counts}, indent=2))
         print('Integrity, login, all demo screens, and forecast verified. No verification transactions were added.')
 
 
@@ -146,12 +134,12 @@ def main():
         if args.action == 'verify':
             verify(values)
         elif args.action == 'login':
-            print("Pharmacy: Arpit's Healthcare")
+            print("Pharmacy: Arnav's Healthcare")
             print('Email:', values['DEMO_EMAIL'])
             print('Password:', values['DEMO_PASSWORD'])
         else:
             import uvicorn
-            print(f"Arpit's Healthcare | persistent database: {DB_NAME}", flush=True)
+            print(f"Arnav's Healthcare | persistent database: {DB_NAME}", flush=True)
             uvicorn.run('main:app', host='127.0.0.1', port=args.port)
     except RuntimeError as exc:
         parser.exit(1, f'{exc}\n')

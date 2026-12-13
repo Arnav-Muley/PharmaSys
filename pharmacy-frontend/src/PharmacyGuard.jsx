@@ -8,7 +8,7 @@ function PharmacyCheck() {
   const location = useLocation();
   const navigate = useNavigate();
   const isSetup = location.pathname === "/setup-pharmacy";
-  if (loading) return <main className="gate-page"><RequestState loading /></main>;
+  if (loading && !pharmacy) return <main className="gate-page"><RequestState loading /></main>;
   if (error?.status === 401) return <Navigate to="/" replace />;
   if (error && error.status !== 404) return <main className="gate-page section"><h1>Unable to load your pharmacy</h1><RequestState error={error} onRetry={reload} /><button className="secondary-button" onClick={() => { clearSession(); navigate("/", { replace: true }); }}>Back to login</button></main>;
   if (error?.status === 404 && !isSetup) return <Navigate to="/setup-pharmacy" replace />;

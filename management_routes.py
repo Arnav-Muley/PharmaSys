@@ -4,9 +4,21 @@ from psycopg.rows import dict_row
 
 from auth import get_current_user
 from database import get_connection, get_user_pharmacy_id
-from models import MedicineCreate, SupplierCreate, BatchCreate
+from models import MedicineCreate, SupplierCreate, BatchCreate, PharmacyCreate
 
 router = APIRouter()
+
+
+@router.put('/pharmacy')
+def edit_pharmacy(pharmacy: PharmacyCreate, user=Depends(get_current_user)):
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute('''UPDATE pharmacies SET pharmacy_name=%s,address=%s,city=%s,state=%s,
+            latitude=%s,longitude=%s WHERE user_id=%s RETURNING pharmacy_id''',
+            (pharmacy.pharmacy_name, pharmacy.address, pharmacy.city, pharmacy.state,
+             pharmacy.latitude, pharmacy.longitude, user['user_id']))
+        if cur.fetchone() is None:
+            raise HTTPException(404, 'No pharmacy found for this user')
+    return {'message': 'Pharmacy settings saved'}
 
 
 @router.put('/medicines/{medicine_id}')
@@ -129,11 +141,11 @@ def dashboard(user=Depends(get_current_user)):
                        WHERE b.pharmacy_id=%s''', (pharmacy_id,))
         totals = cur.fetchone()
         cur.execute('''SELECT COALESCE(SUM(si.quantity * si.unit_price),0) AS total_sales_value
-                       FROM sales s JOIN sale_items si ON si.sale_id=s.sale_id
+                       FROM sales s JOIN net_sale_items si ON si.sale_id=s.sale_id
                        WHERE s.pharmacy_id=%s''', (pharmacy_id,))
         totals.update(cur.fetchone())
         cur.execute('''SELECT m.medicine_id, m.medicine_name, SUM(si.quantity) AS total_units_sold
-                       FROM sales s JOIN sale_items si ON si.sale_id=s.sale_id
+                       FROM sales s JOIN net_sale_items si ON si.sale_id=s.sale_id
                        JOIN batches b ON b.batch_id=si.batch_id JOIN medicines m ON m.medicine_id=b.medicine_id
                        WHERE s.pharmacy_id=%s AND b.pharmacy_id=%s AND m.pharmacy_id=%s
                        GROUP BY m.medicine_id ORDER BY total_units_sold DESC, m.medicine_id LIMIT 1''',
@@ -141,7 +153,7 @@ def dashboard(user=Depends(get_current_user)):
         top = cur.fetchone()
         cur.execute('''SELECT s.sale_id,s.sale_date, SUM(si.quantity) AS total_quantity,
                        SUM(si.quantity * si.unit_price) AS total_amount
-                       FROM sales s JOIN sale_items si ON si.sale_id=s.sale_id WHERE s.pharmacy_id=%s
+                       FROM sales s JOIN net_sale_items si ON si.sale_id=s.sale_id WHERE s.pharmacy_id=%s
                        GROUP BY s.sale_id ORDER BY s.sale_date DESC,s.sale_id DESC LIMIT 5''', (pharmacy_id,))
         recent_sales = cur.fetchall()
     return {'pharmacy': pharmacy, 'total_medicines': len(stocks), **totals,

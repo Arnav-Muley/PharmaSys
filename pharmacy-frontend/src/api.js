@@ -46,7 +46,7 @@ export async function downloadFile(path, filename) {
   try {
     response = await fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   } catch (error) {
-    throw new Error("Could not connect to the API to download the template.", { cause: error });
+    throw new Error("Could not connect to the API to download the file.", { cause: error });
   }
   if (!response.ok) {
     if (response.status === 401) {
@@ -54,7 +54,7 @@ export async function downloadFile(path, filename) {
       window.dispatchEvent(new Event("session-expired"));
     }
     const data = await response.json().catch(() => null);
-    throw new Error(typeof data?.detail === "string" ? data.detail : "Template download failed. Please try again.");
+    throw new Error(typeof data?.detail === "string" ? data.detail : "Download failed. Please try again.");
   }
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");

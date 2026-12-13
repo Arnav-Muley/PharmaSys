@@ -1,0 +1,43 @@
+.invoice-scan {
+  width: min(1080px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: clamp(16px, 3vw, 28px);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.invoice-scan::backdrop { background: #102f28a8; }
+.invoice-scan .section-header { margin-bottom: 16px; }
+.invoice-scan .field { min-width: 0; }
+.invoice-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+  margin-top: 20px;
+}
+.invoice-review figure {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f3f6f4;
+}
+.invoice-review figcaption { display: flex; justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }
+.invoice-review img { display: block; width: 100%; max-height: 65dvh; object-fit: contain; }
+.invoice-review p, .invoice-review a, .invoice-scan footer span { font-size: 12px; }
+.scan-line { min-width: 0; margin: 18px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 7px; }
+.scan-line legend { padding: 0 5px; font-weight: 600; }
+.scan-line p { overflow-wrap: anywhere; }
+.scan-wide { grid-column: 1 / -1; }
+.scan-warnings, .scan-warning { color: #78560f; }
+.scan-warnings { padding: 12px 12px 12px 28px; border-radius: 7px; background: #fff7e5; font-size: 12px; }
+@media (max-width: 760px) {
+  .invoice-review { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .invoice-review figure { position: static; }
+  .invoice-review img { max-height: 30dvh; }
+}

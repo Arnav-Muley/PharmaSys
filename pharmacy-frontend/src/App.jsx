@@ -22,6 +22,8 @@ import Expiry from "./Expiry";
 import LowStock from "./LowStock";
 import Forecast from "./Forecast";
 import ImportHistory from "./ImportHistory";
+import PharmacySettings from "./PharmacySettings";
+import TransactionDetail from "./TransactionDetail";
 
 import "./App.css";
 
@@ -95,6 +97,8 @@ function App() {
           />
           <Route path="/forecast" element={<Forecast />} />
           <Route path="/imports" element={<ImportHistory />} />
+          <Route path="/settings" element={<PharmacySettings />} />
+          <Route path="/transactions/:kind/:id" element={<TransactionDetail />} />
 
         </Route>
         </Route>
